@@ -1,0 +1,20 @@
+[package]
+name = "load-environ"
+version = "0.1.0"
+edition = "2024"
+description = "Imports variables from environ(7) files into bash, zsh, or a command"
+readme = "README.md"
+license = "MIT"
+repository = "https://github.com/webstrand/load-environ"
+
+[dependencies]
+indexmap = "2"
+lexopt = "0.3"
+os_str_bytes = { version = "7", default-features = false, features = ["raw_os_str"] }
+
+[profile.release]
+strip = true
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
