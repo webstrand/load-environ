@@ -610,6 +610,19 @@ fn option_given_a_value_names_it() {
     );
 }
 
+// The absolute path of NAME along the tests' own PATH, for commands that run
+// where PATH is replaced. Not /usr/bin, which a build sandbox (Nix) lacks.
+fn tool(name: &str) -> String {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .map(|dir| dir.join(name))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| panic!("{name} not found along PATH"))
+        .into_os_string()
+        .into_string()
+        .unwrap()
+}
+
 // Runs BIN directly with ARGS in exactly the environment AMBIENT.
 fn bin_in(args: &[&str], ambient: &[(&str, &str)]) -> String {
     let out = Command::new(BIN)
@@ -650,8 +663,10 @@ fn all_with_command_fills_the_terminal_and_restores_the_rest() {
         ("KITTY_WINDOW_ID", "1"),
     ];
     let has = |text: &str, line: &str| text.lines().any(|l| l == line);
+    let env_bin = tool("env");
+    let env_bin = env_bin.as_str();
 
-    let text = bin_in(&[file, "--all", "--", "/usr/bin/env"], &ambient);
+    let text = bin_in(&[file, "--all", "--", env_bin], &ambient);
     for line in [
         "PATH=/before/bin",
         "HOME=/home/before",
@@ -671,8 +686,8 @@ fn all_with_command_fills_the_terminal_and_restores_the_rest() {
 
     // A terminal variable named explicitly is replaced, in either order.
     for args in [
-        [file, "--all", "TERM", "--", "/usr/bin/env"],
-        [file, "TERM", "--all", "--", "/usr/bin/env"],
+        [file, "--all", "TERM", "--", env_bin],
+        [file, "TERM", "--all", "--", env_bin],
     ] {
         let text = bin_in(&args, &ambient);
         assert!(has(&text, "TERM=before-term"), "{args:?}: {text}");
@@ -680,7 +695,7 @@ fn all_with_command_fills_the_terminal_and_restores_the_rest() {
     }
 
     // --clobber replaces everything, including process state.
-    let text = bin_in(&[file, "--clobber", "--", "/usr/bin/env"], &ambient);
+    let text = bin_in(&[file, "--clobber", "--", env_bin], &ambient);
     for line in [
         "TERM=before-term",
         "GPG_TTY=/dev/pts/9",
@@ -748,8 +763,11 @@ fn all_into_the_shell_keeps_either_shells_variables_from_its_children() {
             r#"{}
             unset HOST TMOUT
             load-environ "$ENVIRON" --all || exit 9
-            /usr/bin/env | /usr/bin/grep -E '^(SHELLOPTS|BASH_ENV|ENV|ZDOTDIR|ARGV0|HOST|TMOUT|KEPT)=' | /usr/bin/sort"#,
-            define(shell)
+            {} | {} -E '^(SHELLOPTS|BASH_ENV|ENV|ZDOTDIR|ARGV0|HOST|TMOUT|KEPT)=' | {}"#,
+            define(shell),
+            tool("env"),
+            tool("grep"),
+            tool("sort"),
         );
         let Some(out) = run(shell, &env, &script) else {
             continue;
